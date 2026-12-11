@@ -5,3 +5,4 @@ _drafts/
 cart.json
 __pycache__/
 results_*.md
+!results_agent_v*.md

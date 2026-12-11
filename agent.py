@@ -41,7 +41,7 @@ _LAST_KB_NOTE = ""
 
 KNOWLEDGE = "knowledge.md"
 CASES = "cases_round1.json"
-OUT = "results_agent_v5_注入切片RAG.md"
+OUT = "results_agent_v6_意图路由.md"
 
 # ---------------------------------------------------------------- 固定话术
 REPLY_INVALID = "[送心]请问您想咨询哪一份保险的问题呢？\n请点击【选择保单】按钮，选择您要咨询的保单。"
@@ -112,8 +112,8 @@ def build_system(intent, question, card, start, today, kb):
     if USE_RAG:
         if _KB_CHUNKS is None:
             _KB_CHUNKS = load_chunks()
-        kb, hits, nblk = build_kb(question, card, _KB_CHUNKS)
-        kb_note = f"【检索注入 {nblk} 块 / {len(kb)} 字；命中词：{'、'.join(hits) or '无'}】"
+        kb, used = build_kb(intent, card, _KB_CHUNKS)
+        kb_note = f"【按意图注入 {len(used)} 块 / {len(kb)} 字；{intent} → {'、'.join(used) or '无'}】"
     else:
         kb_note = f"【全量注入 {len(kb)} 字】"
 

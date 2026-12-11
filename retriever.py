@@ -1,20 +1,29 @@
 # -*- coding: utf-8 -*-
-"""最小检索：产品块按卡片锁定，通用块按关键词命中。"""
+"""v6 意图路由：按意图给知识块，不做关键词检索。
+
+和 v5 的区别：
+  v5  关键词命中 → 决定给哪些块（覆盖率 50%，13/26 无命中）
+  v6  意图分类   → 决定给哪些块（映射固定，覆盖率 100%）
+"""
 import os
 
 CHUNK_DIR = "kb_chunks"
 
-# 业务词表（比中文分词可控，而且能解释「命中了什么」）
-KEYWORDS = [
-    "免赔额", "起付", "赔付比例", "限额", "保额", "等待期",
-    "医院", "公立", "私立", "民营", "社保", "结算", "医保",
-    "门诊", "住院", "急诊", "特需", "VIP",
-    "既往症", "责任免除", "健康告知", "结节", "高血压", "糖尿病",
-    "材料", "发票", "病历", "出院", "时效", "工作日",
-    "转人工", "退保", "变更", "受益人", "运费险", "食安保",
-    "特定疾病", "质子重离子", "特药", "互联网药品", "补牙", "牙齿",
-    "怀孕", "生育", "体检", "美容",
-]
+# 意图 → 需要的知识块（顺序 = 拼接顺序）
+INTENT_KB = {
+    "理赔可行性": ["产品", "通用_二责任免除"],
+    "责任免除":   ["通用_二责任免除", "产品"],
+    "既往症":     ["产品", "通用_二责任免除"],
+    "健康告知":   ["产品", "通用_三健康告知"],
+    "费用口径":   ["产品"],
+    "材料清单":   ["通用_四材料清单"],
+    "进度查询":   ["通用_五时效口径"],
+    "拒赔原因":   ["通用_六固定动作"],
+    "转人工":     [],
+    "投诉":       [],
+    "非本线业务":  [],
+    "无效沟通":   [],
+}
 
 # 卡片名 → 产品块
 PRODUCT_MAP = [
@@ -23,8 +32,8 @@ PRODUCT_MAP = [
     ("宽享保", "产品3"),
 ]
 
-# 没命中关键词时，至少给这两块
-FALLBACK = ["通用_六固定动作"]
+# 意图没匹配上时，给这三块兜底
+FALLBACK = ["通用_二责任免除", "通用_五时效口径", "通用_六固定动作"]
 
 
 def load_chunks():
@@ -44,34 +53,22 @@ def product_chunk(card, chunks):
     return ""
 
 
-def retrieve(question, chunks, top_k=2):
-    """从通用块里检索 top_k。返回 (内容列表, 命中词)。"""
-    hits = [w for w in KEYWORDS if w in question]
+def build_kb(intent, card, chunks):
+    """按意图给块。返回 (拼接文本, 块名列表)。"""
+    keys = INTENT_KB.get(intent)
+    if keys is None:                 # 意图不在表里 → 兜底
+        keys = FALLBACK
 
-    if not hits:
-        return [chunks.get(k, "") for k in FALLBACK if k in chunks], []
+    parts, used = [], []
+    for k in keys:
+        if k == "产品":
+            p = product_chunk(card, chunks)
+            if p:
+                parts.append(p)
+                used.append("产品块")
+        else:
+            if k in chunks:
+                parts.append(chunks[k])
+                used.append(k.replace("通用_", ""))
 
-    scored = []
-    for k, v in chunks.items():
-        if not k.startswith("通用_"):
-            continue
-        s = sum(1 for w in hits if w in v)
-        if s:
-            scored.append((s, k, v))
-
-    scored.sort(key=lambda x: -x[0])
-    picked = [v for _, _, v in scored[:top_k]]
-    return picked, hits
-
-
-def build_kb(question, card, chunks, top_k=2):
-    """产品块 + 检索到的通用块。返回 (拼接文本, 命中词, 块数)。"""
-    parts = []
-    p = product_chunk(card, chunks)
-    if p:
-        parts.append(p)
-
-    g, hits = retrieve(question, chunks, top_k)
-    parts.extend(g)
-
-    return "\n\n---\n\n".join(parts), hits, len(parts)
+    return "\n\n---\n\n".join(parts), used
