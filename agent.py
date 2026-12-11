@@ -12,7 +12,7 @@
 
 依赖同目录：extract.py / knowledge.md / chatbot.py（取主 prompt）/ cases_round1.json
 """
-
+import re
 import json
 import os
 import sys
@@ -36,12 +36,14 @@ API_KEY = os.getenv("DEEPSEEK_API_KEY")
 
 KNOWLEDGE = "knowledge.md"
 CASES = "cases_round1.json"
-OUT = "results_agent_v3_类目补全.md"
+OUT = "results_agent_v4_加正则拦截.md"
 
 # ---------------------------------------------------------------- 固定话术
 REPLY_INVALID = "[送心]请问您想咨询哪一份保险的问题呢？\n请点击【选择保单】按钮，选择您要咨询的保单。"
 
 REPLY_TRANSFER = "好的，这边为您转接人工专员，请稍候。"
+
+TRANSFER_HINT = re.compile(r"转接|转专员|转人工|人工客服|为您转")
 
 # ---------------------------------------------------------------- 路由规则
 # 这些意图不调大模型，直接转人工
@@ -92,6 +94,11 @@ def route(intent, question=""):
     if intent in ROUTE_TRANSFER:
         return "transfer"
     return "answer"
+def post_check(reply, action):
+    """生成后校验：说了要转，就必须真转。"""
+    if action == "answer" and TRANSFER_HINT.search(reply):
+        return "transfer", reply
+    return action, reply
 
 
 def build_system(intent, card, start, today, kb):
@@ -160,6 +167,7 @@ def respond(question, card=None, start=None, today=None, kb=None, state=None):
         return {"intent": intent, "action": action, "reply": REPLY_TRANSFER}
 
     reply = generate(intent, question, card, start, today, kb)
+    action, reply = post_check(reply, action)
     return {"intent": intent, "action": action, "reply": reply}
 
 
