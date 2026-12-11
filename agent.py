@@ -41,7 +41,7 @@ _LAST_KB_NOTE = ""
 
 KNOWLEDGE = "knowledge.md"
 CASES = "cases_round1.json"
-OUT = "results_agent_v7_材料清单带产品块.md"
+OUT = "results_agent_v8_材料清单按产品裁剪.md"
 
 # ---------------------------------------------------------------- 固定话术
 REPLY_INVALID = "[送心]请问您想咨询哪一份保险的问题呢？\n请点击【选择保单】按钮，选择您要咨询的保单。"
