@@ -23,6 +23,7 @@ import requests
 from dotenv import load_dotenv
 
 from extract import extract                     # 意图 + 槽位
+from retriever import load_chunks, build_kb
 
 try:
     from chatbot import build_system_prompt as _b
@@ -34,9 +35,13 @@ load_dotenv()
 URL = "https://api.deepseek.com/v1/chat/completions"
 API_KEY = os.getenv("DEEPSEEK_API_KEY")
 
+USE_RAG = True          # False = 走原来的全量注入
+_KB_CHUNKS = None
+_LAST_KB_NOTE = ""
+
 KNOWLEDGE = "knowledge.md"
 CASES = "cases_round1.json"
-OUT = "results_agent_v4_加正则拦截.md"
+OUT = "results_agent_v5_注入切片RAG.md"
 
 # ---------------------------------------------------------------- 固定话术
 REPLY_INVALID = "[送心]请问您想咨询哪一份保险的问题呢？\n请点击【选择保单】按钮，选择您要咨询的保单。"
@@ -101,7 +106,19 @@ def post_check(reply, action):
     return action, reply
 
 
-def build_system(intent, card, start, today, kb):
+def build_system(intent, question, card, start, today, kb):
+    global _KB_CHUNKS, _LAST_KB_NOTE
+
+    if USE_RAG:
+        if _KB_CHUNKS is None:
+            _KB_CHUNKS = load_chunks()
+        kb, hits, nblk = build_kb(question, card, _KB_CHUNKS)
+        kb_note = f"【检索注入 {nblk} 块 / {len(kb)} 字；命中词：{'、'.join(hits) or '无'}】"
+    else:
+        kb_note = f"【全量注入 {len(kb)} 字】"
+
+    _LAST_KB_NOTE = kb_note
+
     parts = [
         BASE_PROMPT,
         "",
@@ -109,6 +126,7 @@ def build_system(intent, card, start, today, kb):
         "【本会话已选保单：" + (card or "未选") + "】",
         "【保单起始时间：" + (start or "未知") + "】",
         "",
+        kb_note,
         "================= 知识库 =================",
         kb,
         "==========================================",
@@ -127,7 +145,7 @@ def generate(intent, question, card, start, today, kb):
     data = {
         "model": "deepseek-chat",
         "messages": [
-            {"role": "system", "content": build_system(intent, card, start, today, kb)},
+            {"role": "system", "content": build_system(intent, question, card, start, today, kb)},
             {"role": "user", "content": question},
         ],
         "temperature": 0.1,
@@ -234,6 +252,7 @@ def run_tests():
         lines += [
             f"## #{c['id']}　{flag}期望 {c['intent']}　实际 {r['intent']}　动作 {r['action']}",
             "",
+            f"**注入**：{_LAST_KB_NOTE}",
             "**问**：" + c["question"].replace("\n", " "),
             "",
             "**应含**：" + (c.get("expect_in") or "—").replace("\n", " "),
